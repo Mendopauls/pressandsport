@@ -22,6 +22,6 @@ def execute_authorized(manifest_bytes, authorization, *, verify, connect, make_m
     connection=connect()
     try:
         meta=make_meta()
-        return execute_once(connection,manifest_bytes,authorization,meta,identity_verified=True,now=now)
+        return execute_once(connection,manifest_bytes,authorization,meta,identity_verified=True,now=now,manifest_path=manifest_path)
     finally:
         connection.close()
