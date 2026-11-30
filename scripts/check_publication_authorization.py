@@ -9,14 +9,15 @@ from pathlib import Path
 MANIFEST = Path("publishing/presssport-2026-10-28.json")
 AUTHORIZATION = Path("publishing/presssport-2026-10-28-authorization.json")
 
-def validate(manifest_bytes, auth, now=None):
+def validate(manifest_bytes, auth, now=None, *, manifest_path=None):
     manifest = json.loads(manifest_bytes)
     problems = []
+    expected_manifest_path = Path(manifest_path).as_posix() if manifest_path else MANIFEST.as_posix()
     if manifest.get("status") != "approved":
         problems.append("editorial approval missing")
     if auth.get("instagram_account_id") != manifest.get("instagram_account_id"):
         problems.append("account mismatch")
-    if auth.get("manifest_path") != MANIFEST.as_posix():
+    if auth.get("manifest_path") != expected_manifest_path:
         problems.append("manifest mismatch")
     if auth.get("publish_authorized") is not True:
         problems.append("separate publication authorization not granted")
