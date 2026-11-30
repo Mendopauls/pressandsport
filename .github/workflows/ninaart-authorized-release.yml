@@ -38,7 +38,7 @@ jobs:
     env:
       PRESSSPORT_ENABLE_LIVE_PUBLISH: 'YES'
       PRESSSPORT_DATABASE_URL: ${{ secrets.PRESSSPORT_DATABASE_URL }}
-      META_INSTAGRAM_ACCESS_TOKEN: ${{ secrets.META_INSTAGRAM_ACCESS_TOKEN }}
+      META_INSTAGRAM_ACCESS_TOKEN: ${{ secrets.NINAART_META_ACCESS_TOKEN }}
       CONFIRM_ACCOUNT: ${{ inputs.confirm_account }}
       CONFIRM_MANIFEST_SHA256: ${{ inputs.confirm_manifest_sha256 }}
       MANIFEST_PATH: ${{ inputs.manifest }}
