@@ -14,7 +14,10 @@ MANIFEST = Path("publishing/presssport-2026-10-28.json")
 MAX_IMAGE_BYTES = 20_000_000
 EXPECTED_HOST = "pressandsport.it"
 
-def verify_media(manifest_bytes, *, opener=urlopen, max_bytes=MAX_IMAGE_BYTES):
+def verify_media(manifest_bytes, *, opener=urlopen, max_bytes=MAX_IMAGE_BYTES,
+                 expected_host=EXPECTED_HOST):
+    if not isinstance(expected_host, str) or not expected_host:
+        raise ValueError("expected media host required")
     plan = plan_carousel(manifest_bytes)
     urls = [child["image_url"] for child in plan["children"]]
     if len(set(urls)) != len(urls):
@@ -22,13 +25,13 @@ def verify_media(manifest_bytes, *, opener=urlopen, max_bytes=MAX_IMAGE_BYTES):
     results = []
     for index, url in enumerate(urls, start=1):
         parsed = urlsplit(url)
-        if parsed.scheme != "https" or parsed.hostname != EXPECTED_HOST or parsed.port is not None:
+        if parsed.scheme != "https" or parsed.hostname != expected_host or parsed.port is not None:
             raise ValueError(f"slide {index}: unexpected public media host")
-        request = Request(url, headers={"User-Agent": "PressSport-ReadOnlyMediaPreflight/1.0"}, method="GET")
+        request = Request(url, headers={"User-Agent": "PressSport-ReadOnlyMediaPreflight/1.1"}, method="GET")
         try:
             with opener(request, timeout=20) as response:
                 resolved = urlsplit(response.geturl())
-                if resolved.scheme != "https" or resolved.hostname != EXPECTED_HOST:
+                if resolved.scheme != "https" or resolved.hostname != expected_host:
                     raise ValueError("media redirects away from approved public host")
                 if response.status != 200:
                     raise ValueError("unexpected media HTTP status")
