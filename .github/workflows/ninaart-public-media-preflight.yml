@@ -27,6 +27,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Install pinned test dependency
+        run: python -m pip install 'pytest==8.3.5'
       - name: Validate NinaArt publisher guards
         run: python -m pytest tests/test_ninaart_social_release.py -q
       - name: Verify Biblioteca JPEG URLs without publication
