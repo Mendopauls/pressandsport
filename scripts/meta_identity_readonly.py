@@ -9,11 +9,13 @@ from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-def verify_identity(manifest_bytes, token, *, opener=urlopen):
+def verify_identity(manifest_bytes, token, *, opener=urlopen, expected_username="pressandsport"):
     manifest = json.loads(manifest_bytes)
     account = manifest.get("instagram_account_id")
     if not isinstance(account, str) or not account.isdecimal():
         raise ValueError("invalid Instagram account ID")
+    if not isinstance(expected_username, str) or not expected_username:
+        raise ValueError("expected Instagram username required")
     if not isinstance(token, str) or not token:
         raise ValueError("missing Meta access token")
     url = "https://graph.facebook.com/v24.0/" + account + "?" + urlencode({
@@ -23,7 +25,7 @@ def verify_identity(manifest_bytes, token, *, opener=urlopen):
     if not isinstance(payload, dict) or payload.get("id") != account:
         raise RuntimeError("Meta identity mismatch")
     username = payload.get("username")
-    if username != "pressandsport":
+    if username != expected_username:
         raise RuntimeError("Meta username mismatch")
     return {"verified": True, "account_id": account, "username": username}
 
