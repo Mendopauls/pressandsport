@@ -34,6 +34,14 @@ jobs:
               assert result == {"verified": True, "account_id": "17841404394635616", "username": "nina_art_24"}
           except HTTPError as exc:
               print("FAIL: Meta HTTP status", exc.code)
+              try:
+                  error = json.loads(exc.read(65536)).get("error", {})
+                  for key in ("code", "error_subcode"):
+                      value = error.get(key)
+                      if type(value) is int:
+                          print("META_" + key.upper() + ":", value)
+              except Exception:
+                  print("META_ERROR_DETAILS: unavailable")
               sys.exit(1)
           except (URLError, TimeoutError):
               print("FAIL: Meta connection")
