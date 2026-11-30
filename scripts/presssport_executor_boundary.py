@@ -8,10 +8,11 @@ import json
 from scripts.check_publication_authorization import validate
 from scripts.presssport_publication_orchestrator import execute_once
 
-def execute_authorized(manifest_bytes, authorization, *, verify, connect, make_meta, now=None):
+def execute_authorized(manifest_bytes, authorization, *, verify, connect, make_meta,
+                       now=None, manifest_path=None):
     if not isinstance(authorization, dict) or authorization.get("action") != "publish_now":
         raise PermissionError("explicit immediate publication authorization required")
-    problems=validate(manifest_bytes,authorization,now=now)
+    problems=validate(manifest_bytes,authorization,now=now,manifest_path=manifest_path)
     if problems:
         raise PermissionError("; ".join(problems))
     account=json.loads(manifest_bytes).get("instagram_account_id")

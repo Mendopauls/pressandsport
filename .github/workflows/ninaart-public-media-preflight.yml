@@ -1,0 +1,46 @@
+name: NinaArt public carousel media validation
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'publishing/ninaart/**'
+      - 'scripts/presssport_media_preflight.py'
+      - 'scripts/social_live_release.py'
+      - 'tests/test_ninaart_social_release.py'
+      - '.github/workflows/ninaart-public-media-preflight.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'publishing/ninaart/**'
+      - 'scripts/presssport_media_preflight.py'
+      - '.github/workflows/ninaart-public-media-preflight.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  ninaart-public-media:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned test dependency
+        run: python -m pip install 'pytest==8.3.5'
+      - name: Validate NinaArt publisher guards
+        run: python -m pytest tests/test_ninaart_social_release.py -q
+      - name: Verify Biblioteca JPEG URLs without publication
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from scripts.presssport_media_preflight import verify_media
+          path=Path("publishing/ninaart/biblioteca-2026-11-30.json")
+          result=verify_media(path.read_bytes(), expected_host="raw.githubusercontent.com")
+          print(json.dumps(result, indent=2))
+          assert result["publication_performed"] is False
+          assert result["all_reachable"] is True
+          assert result["image_count"] == 5
+          PY
