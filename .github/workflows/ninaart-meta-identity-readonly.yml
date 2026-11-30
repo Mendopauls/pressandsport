@@ -1,0 +1,47 @@
+name: NinaArt Meta identity QA (read only)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  identity:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: instagram-production
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify NinaArt identity via GET only
+        env:
+          META_INSTAGRAM_ACCESS_TOKEN: ${{ secrets.META_INSTAGRAM_ACCESS_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          from urllib.error import HTTPError, URLError
+          from scripts.meta_identity_readonly import verify_identity
+          raw = Path("publishing/ninaart/biblioteca-2026-11-30.json").read_bytes()
+          token = os.environ.get("META_INSTAGRAM_ACCESS_TOKEN", "")
+          try:
+              if json.loads(raw).get("instagram_account_id") != "17841404394635616":
+                  raise ValueError("account configuration mismatch")
+              result = verify_identity(raw, token, expected_username="nina_art_24")
+              assert result == {"verified": True, "account_id": "17841404394635616", "username": "nina_art_24"}
+          except HTTPError as exc:
+              print("FAIL: Meta HTTP status", exc.code)
+              sys.exit(1)
+          except (URLError, TimeoutError):
+              print("FAIL: Meta connection")
+              sys.exit(1)
+          except Exception:
+              print("FAIL: identity, token or configuration verification")
+              sys.exit(1)
+          finally:
+              print("PUBLICATION: NOT PERFORMED")
+          print("PASS: verified Meta identity @nina_art_24")
+          PY
