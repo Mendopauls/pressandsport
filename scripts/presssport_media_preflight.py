@@ -4,6 +4,7 @@ Checks that each approved carousel URL serves JPEG image bytes over HTTPS.
 This cannot establish that Meta has fetched or approved the media.
 """
 import json
+import hashlib
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -43,7 +44,7 @@ def verify_media(manifest_bytes, *, opener=urlopen, max_bytes=MAX_IMAGE_BYTES,
             raise RuntimeError(f"slide {index}: media unavailable or invalid") from exc
         if not (4 <= len(content) <= max_bytes and content.startswith(bytes.fromhex("ffd8ff")) and content.endswith(bytes.fromhex("ffd9"))):
             raise ValueError(f"slide {index}: invalid or excessive JPEG payload")
-        results.append({"slide": index, "reachable": True, "mime": "image/jpeg", "size_bytes": len(content)})
+        results.append({"slide": index, "reachable": True, "mime": "image/jpeg", "size_bytes": len(content), "sha256": hashlib.sha256(content).hexdigest()})
     return {"all_reachable": True, "image_count": len(results), "slides": results, "publication_performed": False}
 
 def main():
