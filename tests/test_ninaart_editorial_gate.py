@@ -49,12 +49,36 @@ def test_reject_mutable_or_ambiguous_urls(url):
 
 def test_missing_server_config_fails_closed():
     with pytest.raises(PermissionError):
-        make_gate(base_url="",credential="",external_key="")
+        make_gate(base_url="",publishable_key="",access_token="",external_key="")
 
 def test_gate_transport_does_not_follow_redirect_or_log_error():
     raw,media=fixture()
     def transport(*a,**kw):
         raise RuntimeError("credential-like sentinel")
-    gate=make_gate(base_url="https://"+"a"*20+".supabase.co",credential="dummy",external_key="test",opener=transport)
+    gate=make_gate(base_url="https://"+"a"*20+".supabase.co",publishable_key="sb_publishable_dummy",access_token="a.b.c",external_key="test",opener=transport)
     with pytest.raises(PermissionError,match="^editorial gate unavailable$"):
         check_editorial_gate(raw,media,gate=gate)
+
+
+def test_scoped_transport_uses_publishable_key_and_user_session():
+    seen=[]
+    class Response:
+        status=200
+        def __enter__(self): return self
+        def __exit__(self,*args): return False
+        def geturl(self): return "https://"+"a"*20+".supabase.co/functions/v1/client-review-publisher-gate"
+        def read(self,n): return b'{"editorial_ready":false,"blockers":["client_not_designated"],"publication_performed":false}'
+    def transport(req,timeout):
+        seen.append((req.full_url,dict(req.header_items()),json.loads(req.data)))
+        return Response()
+    gate=make_gate(base_url="https://"+"a"*20+".supabase.co",publishable_key="sb_publishable_dummy",access_token="a.b.c",external_key="test",opener=transport)
+    assert gate("f"*64,"123",["b"*64])["editorial_ready"] is False
+    assert seen[0][0].endswith("/functions/v1/client-review-publisher-gate")
+    assert seen[0][1]["Apikey"]=="sb_publishable_dummy"
+    assert seen[0][1]["Authorization"]=="Bearer a.b.c"
+    assert seen[0][2]["p_media_hashes"]==["b"*64]
+
+
+def test_reject_service_key_as_publishable_key():
+    with pytest.raises(PermissionError):
+        make_gate(base_url="https://"+"a"*20+".supabase.co",publishable_key="sb_secret_dummy",access_token="a.b.c",external_key="test")
