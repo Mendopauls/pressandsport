@@ -15,6 +15,7 @@ from scripts.presssport_executor_boundary import execute_authorized
 from scripts.meta_identity_readonly import verify_identity
 from scripts.presssport_media_preflight import verify_media
 from scripts.presssport_meta_transport import MetaGraphTransport
+from scripts.ninaart_editorial_gate import check_editorial_gate, require_pinned_images, make_gate
 
 PROJECTS = {
     "presssport": {
@@ -52,7 +53,7 @@ def _authorization_path(manifest_path):
 def run_release(manifest_bytes, authorization, *, project, manifest_path,
                 publish_now, confirm_account, confirm_sha256, token, database_url,
                 db_connect, media_check=verify_media, identity_check=verify_identity,
-                meta_factory=MetaGraphTransport, now=None):
+                meta_factory=MetaGraphTransport, now=None, editorial_gate=None):
     cfg = PROJECTS[project]
     if publish_now is not True:
         raise PermissionError("live publish disabled; explicit publish_now required")
@@ -73,9 +74,16 @@ def run_release(manifest_bytes, authorization, *, project, manifest_path,
     if db_connect is None:
         raise ValueError("server-side PostgreSQL connector required")
 
+    if project == "ninaart":
+        if not callable(editorial_gate):
+            raise PermissionError("trusted client approval gate required")
+        require_pinned_images(manifest.get("image_urls"))
     media = media_check(manifest_bytes, expected_host=cfg["media_host"])
     if not isinstance(media, dict) or media.get("all_reachable") is not True or media.get("image_count") != len(manifest["image_urls"]):
         raise RuntimeError("public carousel images not verified; publication blocked")
+
+    if project == "ninaart":
+        check_editorial_gate(manifest_bytes, media, gate=editorial_gate)
 
     return execute_authorized(
         manifest_bytes, authorization,
@@ -110,6 +118,13 @@ def main(argv=None):
     if blockers:
         raise PermissionError("; ".join(blockers))
 
+    editorial_gate = None
+    if args.project == "ninaart":
+        editorial_gate = make_gate(
+            base_url=os.environ.get("VIRALSTUDIO_REVIEW_URL", ""),
+            credential=os.environ.get("VIRALSTUDIO_REVIEW_SERVER_KEY", ""),
+            external_key=os.environ.get("VIRALSTUDIO_REVIEW_EXTERNAL_KEY", ""),
+        )
     import psycopg
     result=run_release(
         manifest_bytes,auth,project=args.project,manifest_path=manifest_path,publish_now=True,
@@ -117,6 +132,7 @@ def main(argv=None):
         token=os.environ.get("META_INSTAGRAM_ACCESS_TOKEN",""),
         database_url=os.environ.get("PRESSSPORT_DATABASE_URL",""),
         db_connect=psycopg.connect,
+        editorial_gate=editorial_gate,
     )
     print(json.dumps({"state":result["state"],"media_id":result["media_id"],"project":args.project},sort_keys=True))
 
