@@ -16,7 +16,7 @@ MAX_IMAGE_BYTES = 20_000_000
 EXPECTED_HOST = "pressandsport.it"
 
 def verify_media(manifest_bytes, *, opener=urlopen, max_bytes=MAX_IMAGE_BYTES,
-                 expected_host=EXPECTED_HOST):
+                 expected_host=EXPECTED_HOST, require_exact_url=False):
     if not isinstance(expected_host, str) or not expected_host:
         raise ValueError("expected media host required")
     plan = plan_carousel(manifest_bytes)
@@ -31,6 +31,8 @@ def verify_media(manifest_bytes, *, opener=urlopen, max_bytes=MAX_IMAGE_BYTES,
         request = Request(url, headers={"User-Agent": "PressSport-ReadOnlyMediaPreflight/1.1"}, method="GET")
         try:
             with opener(request, timeout=20) as response:
+                if require_exact_url and response.geturl() != url:
+                    raise ValueError("pinned media URL changed during fetch")
                 resolved = urlsplit(response.geturl())
                 if resolved.scheme != "https" or resolved.hostname != expected_host:
                     raise ValueError("media redirects away from approved public host")
