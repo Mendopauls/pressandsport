@@ -78,7 +78,10 @@ def run_release(manifest_bytes, authorization, *, project, manifest_path,
         if not callable(editorial_gate):
             raise PermissionError("trusted client approval gate required")
         require_pinned_images(manifest.get("image_urls"))
-    media = media_check(manifest_bytes, expected_host=cfg["media_host"])
+    media_options = {"expected_host": cfg["media_host"]}
+    if project == "ninaart":
+        media_options["require_exact_url"] = True
+    media = media_check(manifest_bytes, **media_options)
     if not isinstance(media, dict) or media.get("all_reachable") is not True or media.get("image_count") != len(manifest["image_urls"]):
         raise RuntimeError("public carousel images not verified; publication blocked")
 
@@ -122,7 +125,8 @@ def main(argv=None):
     if args.project == "ninaart":
         editorial_gate = make_gate(
             base_url=os.environ.get("VIRALSTUDIO_REVIEW_URL", ""),
-            credential=os.environ.get("VIRALSTUDIO_REVIEW_SERVER_KEY", ""),
+            publishable_key=os.environ.get("VIRALSTUDIO_REVIEW_PUBLISHABLE_KEY", ""),
+            access_token=os.environ.get("VIRALSTUDIO_REVIEW_ACCESS_TOKEN", ""),
             external_key=os.environ.get("VIRALSTUDIO_REVIEW_EXTERNAL_KEY", ""),
         )
     import psycopg
