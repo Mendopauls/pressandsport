@@ -49,15 +49,16 @@ def check_editorial_gate(manifest_bytes, media, *, gate):
         raise PermissionError("client approval gate blocked release")
     return result
 
-def make_gate(*, base_url, credential, external_key, opener=None):
-    """Server-only configuration. Never include a privileged credential in browser code."""
+def make_gate(*, base_url, publishable_key, access_token, external_key, opener=None):
+    """Use a short-lived authenticated admin session, not a service-role key."""
     p = urlsplit(base_url or "")
     if (p.scheme != "https" or not re.fullmatch(r"[a-z0-9]{20}\.supabase\.co", p.netloc)
             or p.path not in ("", "/") or p.query or p.fragment
-            or not isinstance(credential, str) or not credential
+            or not isinstance(publishable_key, str) or not publishable_key.startswith("sb_publishable_")
+            or not isinstance(access_token, str) or not re.fullmatch(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", access_token)
             or not isinstance(external_key, str) or not external_key):
         raise PermissionError("editorial gate server configuration missing")
-    endpoint = "https://" + p.netloc + "/rest/v1/rpc/ca12_editorial_gate_server"
+    endpoint = "https://" + p.netloc + "/functions/v1/client-review-publisher-gate"
     transport = opener or build_opener(_NoRedirect()).open
     def gate(digest, account, hashes):
         body = json.dumps({"p_external_key": external_key,
@@ -65,7 +66,7 @@ def make_gate(*, base_url, credential, external_key, opener=None):
                            "p_account": account,
                            "p_media_hashes": hashes}).encode()
         request = Request(endpoint, data=body, method="POST",
-                          headers={"apikey": credential, "Authorization": "Bearer " + credential,
+                          headers={"apikey": publishable_key, "Authorization": "Bearer " + access_token,
                                    "Content-Type": "application/json", "Cache-Control": "no-store"})
         try:
             with transport(request, timeout=15) as response:
