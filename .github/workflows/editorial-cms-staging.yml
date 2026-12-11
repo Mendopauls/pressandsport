@@ -6,6 +6,8 @@ on:
     paths:
       - 'scripts/editorial_cms*.py'
       - 'editorial/**'
+      - 'admin/editorial-cms-v11.html'
+      - 'sql/editorial_cms_v11.sql'
       - 'tests/test_editorial_cms.py'
       - '.github/workflows/editorial-cms-staging.yml'
 permissions:
@@ -20,4 +22,14 @@ jobs:
           python-version: '3.12'
       - run: python -m py_compile scripts/editorial_cms.py scripts/editorial_cms_gui.py
       - run: python -m unittest discover -s tests -p test_editorial_cms.py -v
+      - name: Check CMS browser module
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          html=Path("admin/editorial-cms-v11.html").read_text()
+          script=re.search(r'<script type="module">([\s\S]*?)</script>',html).group(1)
+          Path("/tmp/editorial-cms-v11.mjs").write_text(script)
+          PY
+          node --check /tmp/editorial-cms-v11.mjs
       - run: git diff --exit-code
