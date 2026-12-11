@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Press &amp; Sport — Editorial CMS V1.1</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111;color:#f5f5f5;font:16px system-ui,sans-serif}main{max-width:1180px;margin:auto;padding:24px}header{border-bottom:3px solid #d52534;margin-bottom:20px}h1{font-size:clamp(24px,4vw,36px)}h1 span{color:#ef3949}section{border:1px solid #444;background:#202020;border-radius:10px;padding:20px;margin-bottom:16px}label{display:block;color:#ddd;margin:12px 0 4px}input,textarea,select{width:100%;background:#151515;color:#fff;border:1px solid #666;padding:10px;border-radius:5px;font:inherit}textarea{min-height:320px;resize:vertical}button{background:#b91c2c;color:white;border:0;border-radius:5px;font:inherit;font-weight:600;padding:11px 15px;cursor:pointer;margin:8px 6px 0 0}button:disabled{opacity:.5;cursor:default}#status{white-space:pre-wrap;color:#eee}#workspace{display:grid;grid-template-columns:280px 1fr;gap:16px}#workspace[hidden]{display:none}#drafts button{display:block;text-align:left;width:100%;background:#343434}#preview{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}small{color:#bbb} @media(max-width:720px){#workspace{grid-template-columns:1fr}main{padding:12px}}
+</style></head>
+<body><main><header><h1>PRESS <span>&amp;</span> SPORT</h1><p>Editorial CMS V1.1 · Bozze cloud protette</p></header>
+<section><form id="login"><label for="email">Email amministratore</label><input id="email" type="email" autocomplete="username" required>
+<label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required><button>Accedi</button></form>
+<button id="logout" type="button" hidden>Esci</button><p id="status" role="status">Connessione…</p><small>Nessuna pubblicazione automatica. P&amp;S Newsletter indipendente.</small></section>
+<div id="workspace" hidden><section><h2>Articoli</h2><button id="new" type="button">Nuova bozza</button><button id="reload" type="button">Aggiorna elenco</button><div id="drafts"></div></section>
+<section><h2>Editor</h2><form id="editor">
+<label for="title">Titolo</label><input id="title" maxlength="180" required>
+<label for="slug">URL / slug</label><input id="slug" maxlength="120" pattern="[a-z0-9]+(-[a-z0-9]+)*" required>
+<label for="description">Descrizione SEO</label><input id="description" maxlength="320">
+<label for="category">Categoria</label><input id="category" maxlength="60" value="Media">
+<label for="author">Autore</label><input id="author" maxlength="100" value="Paolo Savio">
+<label for="date">Data prevista</label><input id="date" type="date" required>
+<label for="tags">Tag</label><input id="tags" maxlength="250">
+<label for="cover">Copertina (percorso asset locale)</label><input id="cover" maxlength="250" placeholder="assets/foto.jpg">
+<label for="cover_alt">Testo alternativo</label><input id="cover_alt" maxlength="250">
+<label for="credit">Credito fotografico</label><input id="credit" maxlength="250">
+<label for="body">Articolo · testo e Markdown semplice</label><textarea id="body" maxlength="60000"></textarea>
+<button id="save">Salva bozza cloud</button><button id="show-preview" type="button">Anteprima testo</button><button id="export" type="button">Esporta JSON salvato</button></form>
+<article id="preview" hidden></article></section></div></main>
+<script type="module">
+import {createClient} from "https://esm.sh/@supabase/supabase-js@2.95.0";
+const $=id=>document.getElementById(id);
+const fields=["slug","title","description","category","author","date","body","tags","cover","cover_alt","credit"];
+const table="presssport_site_article_drafts";
+const endpoint="https://acruqsduyucbrkxlqiqi.supabase.co/functions/v1/presssport-v2-queue";
+let client,selected=null,items=[],busy=false;
+function note(message){$("status").textContent=message}
+function values(){return Object.fromEntries(fields.map(k=>[k,$(k).value]))}
+function changed(){return selected?fields.some(k=>$(k).value!==(selected[k]??"")):!!($("title").value||$("slug").value||$("body").value)}
+function canDiscard(){return !changed()||confirm("Abbandonare le modifiche non salvate?")}
+function reset(){
+ selected=null;for(const k of fields)$(k).value="";
+ $("category").value="Media";$("author").value="Paolo Savio";$("date").value=new Date().toLocaleDateString("sv-SE");
+ $("preview").hidden=true;
+}
+function choose(item){selected=item;for(const k of fields)$(k).value=item[k]??"";$("preview").hidden=true;note("Bozza · revisione "+item.revision)}
+function clear(){items=[];reset();$("drafts").replaceChildren();$("workspace").hidden=true;$("login").hidden=false;$("logout").hidden=true}
+async function refresh(){
+ const {data,error}=await client.from(table).select("*").order("updated_at",{ascending:false}).limit(100);
+ if(error)throw error;
+ items=data;const box=$("drafts");box.replaceChildren();
+ for(const item of items){const b=document.createElement("button");b.type="button";b.textContent=item.title+" · r"+item.revision;b.addEventListener("click",()=>{if(!busy&&canDiscard())choose(item)});box.append(b)}
+}
+async function authorized(){
+ const {data:{session}}=await client.auth.getSession();if(!session){clear();return;}
+ // The existing protected endpoint enforces verified admin identity.
+ const response=await fetch(endpoint+"?mode=queue",{headers:{Authorization:"Bearer "+session.access_token},cache:"no-store"});
+ if(!response.ok){clear();throw Error("Accesso amministratore non autorizzato.");}
+ await refresh();$("login").hidden=true;$("logout").hidden=false;$("workspace").hidden=false;note("Accesso autorizzato. Bozze cloud: "+items.length);
+}
+async function run(fn){if(busy)return;busy=true;$("save").disabled=true;try{await fn()}catch(e){note("FAIL: "+e.message)}finally{busy=false;$("save").disabled=false}}
+$("login").addEventListener("submit",e=>{e.preventDefault();run(async()=>{if(!client)throw Error("Configurazione non disponibile.");const {error}=await client.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});$("password").value="";if(error)throw error;await authorized();})});
+$("logout").onclick=()=>run(async()=>{if(!canDiscard())return;const {error}=await client.auth.signOut();if(error)throw error;clear();note("Sessione chiusa")});
+$("new").onclick=()=>{if(!busy&&canDiscard()){reset();note("Nuova bozza")}};
+$("reload").onclick=()=>run(async()=>{await refresh();note("Elenco aggiornato")});
+$("editor").addEventListener("submit",e=>{e.preventDefault();run(async()=>{
+ const draft=values();if(!draft.title.trim())throw Error("Titolo obbligatorio");
+ let result;
+ if(selected)result=await client.from(table).update(draft).eq("id",selected.id).eq("revision",selected.revision).select("*").maybeSingle();
+ else result=await client.from(table).insert(draft).select("*").single();
+ if(result.error)throw result.error;
+ if(!result.data)throw Error("Revisione cambiata o accesso negato: aggiorna elenco.");
+ choose(result.data);await refresh();note("PASS: bozza salvata · revisione "+selected.revision);
+})});
+$("show-preview").onclick=()=>{const v=values();$("preview").textContent=v.title+"\n\n"+v.description+"\n\n"+v.body;$("preview").hidden=false};
+$("export").onclick=()=>{if(!selected||changed()){note("Salva prima la revisione da esportare.");return}const draft=Object.fromEntries(fields.map(k=>[k,selected[k]]));const url=URL.createObjectURL(new Blob([JSON.stringify(draft,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download=selected.slug+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)};
+reset();
+try{
+ const r=await fetch(endpoint+"?mode=config",{cache:"no-store"});if(!r.ok)throw Error("Configurazione non disponibile");
+ const config=await r.json();if(config.supabase_url!=="https://acruqsduyucbrkxlqiqi.supabase.co"||!config.publishable_key)throw Error("Progetto non corrispondente.");
+ client=createClient(config.supabase_url,config.publishable_key,{auth:{storageKey:"presssport-v2-web-session",persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+ client.auth.onAuthStateChange(event=>{if(event==="SIGNED_OUT"){clear();note("Sessione chiusa")}});
+ note("Accedi con l'account esistente.");await authorized();
+}catch(e){clear();note("FAIL: "+e.message)}
+</script></body></html>
