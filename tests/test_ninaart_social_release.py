@@ -83,7 +83,7 @@ def test_full_release_with_mocked_database_and_meta(project,path,account):
     now=datetime(2026,11,30,12,0,tzinfo=timezone.utc)
     host=PROJECTS[project]["media_host"]
     raw=json.dumps({"instagram_account_id":account,"status":"approved","caption":"test only",
-        "image_urls":[f"https://{host}/a/{i}.jpg" for i in range(5)]}).encode()
+        "image_urls":[f"https://{host}/owner/repo/{'a'*40}/{i}.jpg" for i in range(5)]}).encode()
     digest=hashlib.sha256(raw).hexdigest()
     auth={"instagram_account_id":account,"manifest_path":path,"publish_authorized":True,
         "approved_by":"Paolo Savio","authorized_at":now.isoformat(),
@@ -114,19 +114,25 @@ def test_full_release_with_mocked_database_and_meta(project,path,account):
             events.append("publish" if req["path"].endswith("/media_publish") else "container")
             return str(100+len(events))
         def status(self,cid): return {"id":cid,"status_code":"FINISHED"}
-    def invoke(authorization):
+    def invoke(authorization, gate=lambda *a: {"editorial_ready":True,"blockers":[],"publication_performed":False}):
         return run_release(raw,authorization,project=project,manifest_path=path,
             publish_now=True,confirm_account=account,confirm_sha256=digest,
             token="dummy",database_url="dummy",db_connect=lambda *a,**kw:DB(),
-            media_check=lambda *a,**kw:{"all_reachable":True,"image_count":5},
+            media_check=lambda *a,**kw:{"all_reachable":True,"image_count":5,"slides":[{"slide":i+1,"reachable":True,"sha256":"b"*64} for i in range(5)]},
             identity_check=lambda *a,**kw:{"verified":True,"account_id":account},
-            meta_factory=lambda token:Meta(),now=now)
+            meta_factory=lambda token:Meta(),now=now,editorial_gate=gate)
     with pytest.raises(PermissionError):
         invoke({**auth,"manifest_path":"publishing/wrong.json"})
     assert events==[]
     with pytest.raises(PermissionError):
         invoke({**auth,"publish_authorized":False})
     assert events==[]
+    if project=="ninaart":
+        with pytest.raises(PermissionError):
+            invoke(auth,gate=None)
+        with pytest.raises(PermissionError):
+            invoke(auth,gate=lambda *a: {"editorial_ready":False,"blockers":["client_approval_missing"],"publication_performed":False})
+        assert events==[]
     result=invoke(auth)
     assert result["state"]=="published"
     assert events.count("container")==6
